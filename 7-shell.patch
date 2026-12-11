@@ -1,8 +1,8 @@
 diff --git a/project/java/Video.java b/project/java/Video.java
-index f0a437b..84b1161 100644
+index f0a437b..650269d 100644
 --- a/project/java/Video.java
 +++ b/project/java/Video.java
-@@ -735,6 +735,39 @@ class DemoRenderer extends GLSurfaceView_SDL.Renderer
+@@ -735,6 +735,76 @@ class DemoRenderer extends GLSurfaceView_SDL.Renderer
  		System.exit(0); // The main() returns here - I don't bother with deinit stuff, just terminate process
  	}
  
@@ -37,6 +37,43 @@ index f0a437b..84b1161 100644
 +				speakA11yNow(line, interrupt);
 +			}
 +		});
++	}
++
++	// --- Accessibility: speech engine setup and queuing ---
++	private void initA11yTts()
++	{
++		try {
++			mA11yTts = new android.speech.tts.TextToSpeech(context, new android.speech.tts.TextToSpeech.OnInitListener() {
++				public void onInit(int status) {
++					if (status != android.speech.tts.TextToSpeech.SUCCESS || mA11yTts == null) return;
++					try {
++						int res = mA11yTts.setLanguage(new java.util.Locale("ar", "EG"));
++						if (res == android.speech.tts.TextToSpeech.LANG_MISSING_DATA || res == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED)
++							mA11yTts.setLanguage(java.util.Locale.US);
++					} catch (Throwable t) {}
++					mA11yTtsReady = true;
++					if (mA11yPending != null) {
++						String pending = mA11yPending;
++						int pendingInterrupt = mA11yPendingInterrupt;
++						mA11yPending = null;
++						speakA11yNow(pending, pendingInterrupt);
++					}
++				}
++			});
++		} catch (Throwable t) { mA11yTts = null; }
++	}
++
++	private void speakA11yNow(String line, int interrupt)
++	{
++		if (mA11yTts == null || !mA11yTtsReady) {
++			mA11yPending = line;
++			mA11yPendingInterrupt = interrupt;
++			return;
++		}
++		try {
++			if (interrupt != 0) mA11yTts.stop();
++			mA11yTts.speak(line, interrupt != 0 ? android.speech.tts.TextToSpeech.QUEUE_FLUSH : android.speech.tts.TextToSpeech.QUEUE_ADD, null);
++		} catch (Throwable t) {}
 +	}
 +
  	public int swapBuffers() // Called from native code
