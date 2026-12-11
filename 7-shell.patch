@@ -1,0 +1,82 @@
+diff --git a/project/java/Video.java b/project/java/Video.java
+index f0a437b..84b1161 100644
+--- a/project/java/Video.java
++++ b/project/java/Video.java
+@@ -735,6 +735,39 @@ class DemoRenderer extends GLSurfaceView_SDL.Renderer
+ 		System.exit(0); // The main() returns here - I don't bother with deinit stuff, just terminate process
+ 	}
+ 
++	// --- Accessibility: speech output for the self-voicing narrator ---
++	private static android.speech.tts.TextToSpeech mA11yTts = null;
++	private static boolean mA11yTtsReady = false;
++	private static String mA11yPending = null;
++	private static int mA11yPendingInterrupt = 0;
++
++	public void speakText(final String text, final int interrupt) // Called from native code
++	{
++		if (text == null || context == null) return;
++		final String line = text.trim();
++		if (line.length() == 0 && interrupt == 0) return;
++		context.runOnUiThread(new Runnable() {
++			public void run() {
++				if (line.length() == 0) {
++					if (mA11yTts != null) { try { mA11yTts.stop(); } catch (Throwable t) {} }
++					return;
++				}
++				if (mA11yTts == null) {
++					mA11yPending = line;
++					mA11yPendingInterrupt = interrupt;
++					initA11yTts();
++					return;
++				}
++				if (!mA11yTtsReady) {
++					mA11yPending = line;
++					mA11yPendingInterrupt = interrupt;
++					return;
++				}
++				speakA11yNow(line, interrupt);
++			}
++		});
++	}
++
+ 	public int swapBuffers() // Called from native code
+ 	{
+ 		if( ! super.SwapBuffers() && Globals.NonBlockingSwapBuffers )
+diff --git a/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c b/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c
+index 002d0d9..e697433 100644
+--- a/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c
++++ b/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c
+@@ -92,6 +92,7 @@ static jmethodID JavaRequestOpenExternalApp = NULL;
+ static jmethodID JavaRequestRestartMyself = NULL;
+ static jmethodID JavaRequestSetConfigOption = NULL;
+ static jmethodID JavaSetSystemMousePointerVisible = NULL;
++static jmethodID JavaSpeakText = NULL;
+ static jmethodID JavaSetCapturedMousePosition = NULL;
+ static int glContextLost = 0;
+ static int showScreenKeyboardDeferred = 0;
+@@ -399,11 +400,25 @@ JAVA_EXPORT_NAME(DemoRenderer_nativeInitJavaCallbacks) ( JNIEnv*  env, jobject t
+ 	JavaRequestRestartMyself = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "restartMyself", "(Ljava/lang/String;)V");
+ 	JavaRequestSetConfigOption = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "setConfigOptionFromSDL", "(II)V");
+ 	JavaSetSystemMousePointerVisible = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "setSystemMousePointerVisible", "(I)V");
++	JavaSpeakText = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "speakText", "(Ljava/lang/String;I)V");
+ 	JavaSetCapturedMousePosition = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "setCapturedMousePosition", "(II)V");
+ 
+ 	ANDROID_InitOSKeymap();
+ }
+ 
++/* Accessibility: speak one line through the app's Android speech engine.
++   Called from the game library; exported so it can be found with dlsym(). */
++__attribute__((visibility("default"))) void SDL_ANDROID_SpeakText(const char *text, int interrupt)
++{
++	if (JavaRenderer == NULL || JavaSpeakText == NULL) return;
++	JNIEnv *JavaEnv = GetJavaEnv();
++	if (JavaEnv == NULL) return;
++	jstring js = (*JavaEnv)->NewStringUTF(JavaEnv, text == NULL ? "" : text);
++	if (js == NULL) return;
++	(*JavaEnv)->CallVoidMethod(JavaEnv, JavaRenderer, JavaSpeakText, js, (jint)interrupt);
++	(*JavaEnv)->DeleteLocalRef(JavaEnv, js);
++}
++
+ int SDL_ANDROID_SetApplicationPutToBackgroundCallback(
+ 		SDL_ANDROID_ApplicationPutToBackgroundCallback_t appPutToBackground,
+ 		SDL_ANDROID_ApplicationPutToBackgroundCallback_t appRestored )

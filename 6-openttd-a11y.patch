@@ -1,0 +1,100 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 3783e43..31f8b1d 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -7,6 +7,7 @@ if(OPTION_TOOLS_ONLY)
+ endif()
+ 
+ add_subdirectory(3rdparty)
++add_subdirectory(a11y)
+ add_subdirectory(ai)
+ add_subdirectory(blitter)
+ add_subdirectory(core)
+diff --git a/src/error_gui.cpp b/src/error_gui.cpp
+index b1cb2b0..2180adf 100644
+--- a/src/error_gui.cpp
++++ b/src/error_gui.cpp
+@@ -22,6 +22,7 @@
+ #include "strings_func.h"
+ #include "zoom_func.h"
+ #include "window_func.h"
++#include "a11y/a11y.h"
+ #include "console_func.h"
+ #include "window_gui.h"
+ #include "timer/timer.h"
+@@ -385,6 +386,7 @@ void ShowErrorMessage(StringID summary_msg, StringID detailed_msg, WarningLevel
+ {
+ 	assert(textref_stack_size == 0 || (textref_stack_grffile != nullptr && textref_stack != nullptr));
+ 	if (summary_msg == STR_NULL) summary_msg = STR_EMPTY;
++	A11yOnError(summary_msg, detailed_msg);
+ 
+ 	if (wl != WL_INFO) {
+ 		/* Print message to console */
+diff --git a/src/news_gui.cpp b/src/news_gui.cpp
+index 37f05e7..1a19082 100644
+--- a/src/news_gui.cpp
++++ b/src/news_gui.cpp
+@@ -12,6 +12,7 @@
+ #include "viewport_func.h"
+ #include "strings_func.h"
+ #include "window_func.h"
++#include "a11y/a11y.h"
+ #include "vehicle_base.h"
+ #include "vehicle_func.h"
+ #include "vehicle_gui.h"
+@@ -827,6 +828,7 @@ NewsItem::NewsItem(StringID string_id, NewsType type, NewsFlag flags, NewsRefere
+ void AddNewsItem(StringID string, NewsType type, NewsFlag flags, NewsReferenceType reftype1, uint32_t ref1, NewsReferenceType reftype2, uint32_t ref2, const NewsAllocatedData *data)
+ {
+ 	if (_game_mode == GM_MENU) return;
++	A11yOnNews(string);
+ 
+ 	/* Create new news item node */
+ 	NewsItem *ni = new NewsItem(string, type, flags, reftype1, ref1, reftype2, ref2, data);
+diff --git a/src/openttd.cpp b/src/openttd.cpp
+index e71b835..fb7b64c 100644
+--- a/src/openttd.cpp
++++ b/src/openttd.cpp
+@@ -13,6 +13,7 @@
+ #include "sound/sound_driver.hpp"
+ #include "music/music_driver.hpp"
+ #include "video/video_driver.hpp"
++#include "a11y/a11y.h"
+ #include "mixer.h"
+ 
+ #include "fontcache.h"
+@@ -800,6 +801,7 @@ int openttd_main(int argc, char *argv[])
+ 		return ret;
+ 	}
+ 
++	A11yInit();
+ 	VideoDriver::GetInstance()->ClaimMousePointer();
+ 
+ 	/* initialize screenshot formats */
+diff --git a/src/window.cpp b/src/window.cpp
+index 4dedf9a..2e26955 100644
+--- a/src/window.cpp
++++ b/src/window.cpp
+@@ -19,6 +19,7 @@
+ #include "vehicle_base.h"
+ #include "depot_func.h"
+ #include "window_func.h"
++#include "a11y/a11y.h"
+ #include "tilehighlight_func.h"
+ #include "network/network.h"
+ #include "querystring_gui.h"
+@@ -506,6 +507,7 @@ bool Window::SetFocusedWidget(WidgetID widget_index)
+ 
+ 	this->nested_focus = widget;
+ 	if (this->nested_focus->type == WWT_EDITBOX) VideoDriver::GetInstance()->EditBoxGainedFocus();
++	A11yOnFocusChanged(this);
+ 	return true;
+ }
+ 
+@@ -1840,6 +1842,7 @@ void Window::FinishInitNested(WindowNumber window_number)
+ 	Point pt = this->OnInitialPosition(this->nested_root->smallest_x, this->nested_root->smallest_y, window_number);
+ 	this->InitializePositionSize(pt.x, pt.y, this->nested_root->smallest_x, this->nested_root->smallest_y);
+ 	this->FindWindowPlacementAndResize(this->window_desc->GetDefaultWidth(), this->window_desc->GetDefaultHeight());
++	A11yOnWindowOpened(this);
+ }
+ 
+ /**

@@ -1,0 +1,6 @@
+add_files(
+    a11y.cpp
+    a11y.h
+    a11y_tts.cpp
+    a11y_tts.h
+)
