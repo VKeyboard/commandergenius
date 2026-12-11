@@ -43,7 +43,7 @@ build() {
 		CFLAGS="$NO_ASM" \
 		../../setCrossEnvironment-$ARCH.sh \
 		sh -c '
-		ln -sf $(dirname $CC)/llvm-ar `basename -s -clang $CC`-ar
+		ln -sf $(dirname $CC)/llvm-ar $(basename -- $CC -clang)-ar
 		export PATH=`pwd`:`dirname $CC`:$PATH
 		export ANDROID_NDK_HOME=`dirname $CC`/..
 		export CC=clang
