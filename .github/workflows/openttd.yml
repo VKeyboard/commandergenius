@@ -114,6 +114,18 @@ jobs:
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           echo "proguard.config=proguard.cfg;proguard-local.cfg" >> local.properties
 
+      - name: Apply the accessibility layer
+        run: |
+          A=project/jni/application/openttd/src/src/a11y
+          mkdir -p "$A"
+          cp 1-a11y.cpp "$A/a11y.cpp"
+          cp 2-a11y.h "$A/a11y.h"
+          cp 3-a11y_tts.cpp "$A/a11y_tts.cpp"
+          cp 4-a11y_tts.h "$A/a11y_tts.h"
+          cp 5-a11y-cmake.txt "$A/CMakeLists.txt"
+          patch -p1 -d project/jni/application/openttd/src < 6-openttd-a11y.patch
+          patch -p1 < 7-shell.patch
+
       - name: Hyper turbo build script GOOOOOOOOOOOO
         run: |
           ./build.sh
