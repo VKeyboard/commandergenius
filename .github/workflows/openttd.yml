@@ -30,7 +30,7 @@ jobs:
     env:
       APP_NAME: openttd
       # It takes one hour per one architecture to build Boost and ICU libraries, and Github limits CI script duration to 6 hours
-      ARCH_LIST: armeabi-v7a arm64-v8a x86 x86_64
+      ARCH_LIST: arm64-v8a
       ANDROID_BUILD_TOOLS: 37.0.0
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
