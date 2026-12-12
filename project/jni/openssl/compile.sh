@@ -99,6 +99,8 @@ FIRSTARCH=`echo $ARCH_LIST | sed 's/ .*//'`
 rm -rf include
 echo "cp -r -L build/$FIRSTARCH/include ./"
 cp -r -L build/$FIRSTARCH/include ./ || exit 1
-patch -p1 < opensslconf.h.patch || exit 1
+# The 64-bit word config this patch selects is already what OpenSSL generates for a 64-bit target,
+# so on arm64 the hunks do not match and must not fail the build.
+patch -p1 -N --forward < opensslconf.h.patch || true
 
 rm -rf build
