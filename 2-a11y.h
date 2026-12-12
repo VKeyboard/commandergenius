@@ -21,8 +21,26 @@ enum A11yPriority {
 	A11Y_INTERRUPT, ///< Cut the current line and speak now.
 };
 
+/**
+ * Gestures the platform input layer sends to the narrator.
+ * The numbers are a wire format shared with the Java shell, so do not renumber them.
+ */
+enum A11yGesture {
+	A11Y_GESTURE_TAP = 1,               ///< Read the item under the narrator, or the map tile.
+	A11Y_GESTURE_DOUBLE_TAP = 2,        ///< Activate the item under the narrator.
+	A11Y_GESTURE_TWO_FINGER_TAP = 3,    ///< Enter or leave the map cursor.
+	A11Y_GESTURE_THREE_FINGER_TAP = 4,  ///< Turn speech on or off.
+	A11Y_GESTURE_SWIPE_LEFT = 5,        ///< Previous item, or move the map cursor west.
+	A11Y_GESTURE_SWIPE_RIGHT = 6,       ///< Next item, or move the map cursor east.
+	A11Y_GESTURE_SWIPE_UP = 7,          ///< Read the window, or move the map cursor north.
+	A11Y_GESTURE_SWIPE_DOWN = 8,        ///< Repeat the item, or move the map cursor south.
+};
+
 void A11yInit();
 void A11yShutdown();
+
+/** Called once per game frame: turns gestures queued by the input thread into speech. */
+void A11yTick();
 
 bool A11yIsEnabled();
 void A11ySetEnabled(bool enabled);
@@ -43,5 +61,8 @@ void A11yActivateItem();
 void A11yRepeatItem();
 void A11yReadWindow();
 void A11yToggle();
+
+/** Handle one gesture code from A11yGesture. Runs on the game thread. */
+void A11yHandleGesture(int code);
 
 #endif /* A11Y_H */

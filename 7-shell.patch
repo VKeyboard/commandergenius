@@ -1,8 +1,16 @@
 diff --git a/project/java/Video.java b/project/java/Video.java
-index f0a437b..650269d 100644
+index f0a437b..1a73bcf 100644
 --- a/project/java/Video.java
 +++ b/project/java/Video.java
-@@ -735,6 +735,76 @@ class DemoRenderer extends GLSurfaceView_SDL.Renderer
+@@ -609,6 +609,7 @@ class DemoRenderer extends GLSurfaceView_SDL.Renderer
+ 	public DemoRenderer(MainActivity _context)
+ 	{
+ 		context = _context;
++		a11yLoadEnabled();
+ 		Clipboard.get().setListener(context, new Runnable()
+ 		{
+ 			public void run()
+@@ -735,6 +736,98 @@ class DemoRenderer extends GLSurfaceView_SDL.Renderer
  		System.exit(0); // The main() returns here - I don't bother with deinit stuff, just terminate process
  	}
  
@@ -76,26 +84,180 @@ index f0a437b..650269d 100644
 +		} catch (Throwable t) {}
 +	}
 +
++	// --- Accessibility: the speech setting, kept across launches ---
++	public static boolean a11yEnabled = true;
++
++	public void a11yLoadEnabled()
++	{
++		try {
++			a11yEnabled = context.getSharedPreferences("openttd_a11y", android.content.Context.MODE_PRIVATE).getBoolean("speech", true);
++		} catch (Throwable t) {
++			a11yEnabled = true;
++		}
++	}
++
++	public boolean a11yGetEnabled() { return a11yEnabled; }
++
++	public void a11ySetEnabled(boolean enabled)
++	{
++		a11yEnabled = enabled;
++		try {
++			context.getSharedPreferences("openttd_a11y", android.content.Context.MODE_PRIVATE).edit().putBoolean("speech", enabled).apply();
++		} catch (Throwable t) {}
++	}
++
  	public int swapBuffers() // Called from native code
  	{
  		if( ! super.SwapBuffers() && Globals.NonBlockingSwapBuffers )
+@@ -999,6 +1092,110 @@ class DemoRenderer extends GLSurfaceView_SDL.Renderer
+ 	int mOrientationFrameHackyCounter = 0;
+ }
+ 
++/**
++ * Accessibility gestures: swipes and multi finger taps, turned into narrator commands.
++ * The codes are a wire format shared with the game library, see a11y.h.
++ */
++class A11yGestures
++{
++	public static final A11yGestures instance = new A11yGestures();
++
++	private static final int SLOP = 48;        // pixels of travel before a press becomes a swipe
++	private static final long TAP_MS = 500;    // longest press still counted as a tap
++	private static final long DOUBLE_MS = 350; // longest gap between the two taps of a double tap
++
++	private boolean tracking = false;
++	private boolean claiming = false;
++	private boolean multi = false;
++	private int maxPointers = 0;
++	private float downX = 0, downY = 0;
++	private long downTime = 0;
++	private boolean moved = false;
++	private long lastTapTime = 0;
++
++	private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
++	private final Runnable tapPending = new Runnable() { public void run() { DemoGLSurfaceView.nativeA11yGesture(1); } };
++
++	/**
++	 * Feed one touch event in.
++	 * @return true when the narrator took the whole gesture, so the game must not see it.
++	 */
++	public boolean onTouchEvent(final MotionEvent event)
++	{
++		switch (event.getActionMasked()) {
++			case MotionEvent.ACTION_DOWN:
++				tracking = true;
++				claiming = DemoRenderer.a11yEnabled;
++				multi = false;
++				maxPointers = 1;
++				moved = false;
++				downX = event.getX();
++				downY = event.getY();
++				downTime = System.currentTimeMillis();
++				return claiming;
++
++			case MotionEvent.ACTION_POINTER_DOWN:
++				if (tracking) {
++					maxPointers = Math.max(maxPointers, event.getPointerCount());
++					multi = true;
++				}
++				return claiming;
++
++			case MotionEvent.ACTION_MOVE:
++				if (tracking) {
++					float dx = event.getX() - downX, dy = event.getY() - downY;
++					if (dx * dx + dy * dy > SLOP * SLOP) moved = true;
++				}
++				return claiming;
++
++			case MotionEvent.ACTION_POINTER_UP:
++				return claiming;
++
++			case MotionEvent.ACTION_UP:
++			{
++				if (!tracking) return false;
++				tracking = false;
++				final long now = System.currentTimeMillis();
++				final float dx = event.getX() - downX, dy = event.getY() - downY;
++				final long held = now - downTime;
++
++				if (multi) {
++					if (!moved && maxPointers == 2) send(3);
++					else if (!moved && maxPointers >= 3) send(4);
++					return claiming;
++				}
++				if (moved) {
++					if (Math.abs(dx) > Math.abs(dy)) send(dx > 0 ? 6 : 5);
++					else send(dy > 0 ? 8 : 7);
++					return claiming;
++				}
++				if (held <= TAP_MS) {
++					if (now - lastTapTime <= DOUBLE_MS) {
++						lastTapTime = 0;
++						handler.removeCallbacks(tapPending);
++						send(2);
++					} else {
++						lastTapTime = now;
++						handler.removeCallbacks(tapPending);
++						handler.postDelayed(tapPending, DOUBLE_MS);
++					}
++				}
++				return claiming;
++			}
++
++			case MotionEvent.ACTION_CANCEL:
++				tracking = false;
++				multi = false;
++				return claiming;
++
++			default:
++				return claiming;
++		}
++	}
++
++	private void send(int code) { DemoGLSurfaceView.nativeA11yGesture(code); }
++}
++
+ class DemoGLSurfaceView extends GLSurfaceView_SDL {
+ 
+ 	public DemoGLSurfaceView(MainActivity context) {
+@@ -1118,6 +1315,7 @@ class DemoGLSurfaceView extends GLSurfaceView_SDL {
+ 			if (getX() != 0)
+ 				event.offsetLocation(-getX(), -getY());
+ 		}
++		if (A11yGestures.instance.onTouchEvent(event)) return true;
+ 		DifferentTouchInput.touchInput.process(event);
+ 		return true;
+ 	};
+@@ -1299,6 +1497,7 @@ class DemoGLSurfaceView extends GLSurfaceView_SDL {
+ 	MainActivity mParent;
+ 
+ 	public static native void nativeMotionEvent( int x, int y, int action, int pointerId, int pressure, int radius );
++	public static native void nativeA11yGesture( int code );
+ 	public static native int  nativeKey( int keyCode, int down, int unicode, int gamepadId );
+ 	public static native void nativeHardwareMouseDetected( int detected );
+ 	public static native void nativeMouseButtonsPressed( int buttonId, int pressedState );
 diff --git a/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c b/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c
-index 002d0d9..e697433 100644
+index 002d0d9..c73e99d 100644
 --- a/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c
 +++ b/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c
-@@ -92,6 +92,7 @@ static jmethodID JavaRequestOpenExternalApp = NULL;
+@@ -92,6 +92,10 @@ static jmethodID JavaRequestOpenExternalApp = NULL;
  static jmethodID JavaRequestRestartMyself = NULL;
  static jmethodID JavaRequestSetConfigOption = NULL;
  static jmethodID JavaSetSystemMousePointerVisible = NULL;
 +static jmethodID JavaSpeakText = NULL;
++static jmethodID JavaA11yGetEnabled = NULL;
++static jmethodID JavaA11ySetEnabled = NULL;
++static void (*A11yGestureCallback)(int code) = NULL;
  static jmethodID JavaSetCapturedMousePosition = NULL;
  static int glContextLost = 0;
  static int showScreenKeyboardDeferred = 0;
-@@ -399,11 +400,25 @@ JAVA_EXPORT_NAME(DemoRenderer_nativeInitJavaCallbacks) ( JNIEnv*  env, jobject t
+@@ -399,11 +403,55 @@ JAVA_EXPORT_NAME(DemoRenderer_nativeInitJavaCallbacks) ( JNIEnv*  env, jobject t
  	JavaRequestRestartMyself = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "restartMyself", "(Ljava/lang/String;)V");
  	JavaRequestSetConfigOption = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "setConfigOptionFromSDL", "(II)V");
  	JavaSetSystemMousePointerVisible = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "setSystemMousePointerVisible", "(I)V");
 +	JavaSpeakText = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "speakText", "(Ljava/lang/String;I)V");
++	JavaA11yGetEnabled = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "a11yGetEnabled", "()Z");
++	JavaA11ySetEnabled = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "a11ySetEnabled", "(Z)V");
  	JavaSetCapturedMousePosition = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "setCapturedMousePosition", "(II)V");
  
  	ANDROID_InitOSKeymap();
@@ -112,6 +274,34 @@ index 002d0d9..e697433 100644
 +	if (js == NULL) return;
 +	(*JavaEnv)->CallVoidMethod(JavaEnv, JavaRenderer, JavaSpeakText, js, (jint)interrupt);
 +	(*JavaEnv)->DeleteLocalRef(JavaEnv, js);
++}
++
++/* Accessibility: the player's speech setting, kept in the app's preferences. */
++__attribute__((visibility("default"))) int SDL_ANDROID_A11yGetEnabled(void)
++{
++	if (JavaRenderer == NULL || JavaA11yGetEnabled == NULL) return 1;
++	JNIEnv *JavaEnv = GetJavaEnv();
++	if (JavaEnv == NULL) return 1;
++	return (*JavaEnv)->CallBooleanMethod(JavaEnv, JavaRenderer, JavaA11yGetEnabled) ? 1 : 0;
++}
++
++__attribute__((visibility("default"))) void SDL_ANDROID_A11ySetEnabled(int enabled)
++{
++	if (JavaRenderer == NULL || JavaA11ySetEnabled == NULL) return;
++	JNIEnv *JavaEnv = GetJavaEnv();
++	if (JavaEnv == NULL) return;
++	(*JavaEnv)->CallVoidMethod(JavaEnv, JavaRenderer, JavaA11ySetEnabled, enabled ? JNI_TRUE : JNI_FALSE);
++}
++
++/* Accessibility: the game library registers here, and the Java touch layer calls us. */
++__attribute__((visibility("default"))) void SDL_ANDROID_SetA11yGestureCallback(void (*callback)(int code))
++{
++	A11yGestureCallback = callback;
++}
++
++JAVA_EXPORT_NAME(DemoGLSurfaceView_nativeA11yGesture) ( JNIEnv*  env, jclass thiz, jint code )
++{
++	if (A11yGestureCallback != NULL) A11yGestureCallback((int)code);
 +}
 +
  int SDL_ANDROID_SetApplicationPutToBackgroundCallback(

@@ -5,7 +5,7 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with OpenTTD. If not, see <http://www.gnu.org/licenses/>.
  */
 
-/** @file a11y.cpp Self-voicing narrator: turns the game's own windows and widgets into speech. */
+/** @file a11y.cpp Self-voicing narrator: turns the game's own windows and widgets, and the map, into speech. */
 
 #include "../stdafx.h"
 #include "a11y.h"
@@ -13,16 +13,33 @@
 
 #include "../window_func.h"
 #include "../window_gui.h"
+#include "../window_type.h"
+#include "../viewport_func.h"
 #include "../strings_func.h"
 #include "../string_func.h"
 #include "../widget_type.h"
+#include "../tile_map.h"
+#include "../tile_type.h"
+#include "../town_map.h"
+#include "../town.h"
+#include "../station_map.h"
+#include "../station_base.h"
+#include "../industry_map.h"
+#include "../industry.h"
 
+#include <atomic>
 #include <vector>
 
 static bool _a11y_enabled = true;              ///< Speech on or off.
 static Window *_a11y_window = nullptr;         ///< Window the narrator is reading.
 static WidgetID _a11y_focus = -1;  ///< Widget the narrator is on, inside that window.
 static std::string _a11y_last;                 ///< Last line spoken, to avoid repeats.
+
+static bool _a11y_map = false;                 ///< The map cursor is active instead of the window reader.
+static TileIndex _a11y_map_tile = INVALID_TILE; ///< Where the map cursor stands.
+
+/** Gesture posted by the platform input thread, handled on the game thread. 0 means nothing pending. */
+static std::atomic<int> _a11y_pending_gesture(0);
 
 static void A11yStep(int delta);
 
@@ -132,12 +149,98 @@ static void Speak(const std::string &text, A11yPriority prio)
 	A11yPlatformSpeak(text, prio == A11Y_INTERRUPT);
 }
 
+/* ---- the map cursor ---- */
+
+/** The tile type in plain words. */
+static const char *TileKindName(TileIndex t)
+{
+	switch (GetTileType(t)) {
+		case MP_CLEAR:       return "clear ground";
+		case MP_RAILWAY:     return "railway";
+		case MP_ROAD:        return "road";
+		case MP_HOUSE:       return "town building";
+		case MP_TREES:       return "trees";
+		case MP_STATION:     return "station";
+		case MP_WATER:       return "water";
+		case MP_VOID:        return "map edge";
+		case MP_INDUSTRY:    return "industry";
+		case MP_TUNNELBRIDGE: return "tunnel or bridge";
+		case MP_OBJECT:      return "object";
+		default:             return "ground";
+	}
+}
+
+/**
+ * Everything worth hearing about one tile: what it is, whose it is, and where it is.
+ * @param t Tile to describe.
+ * @return Plain text, ready for speech.
+ */
+static std::string MapDescription(TileIndex t)
+{
+	if (!IsValidTile(t)) return "off the map";
+
+	std::string line = TileKindName(t);
+
+	if (IsTileType(t, MP_HOUSE)) {
+		const Town *town = Town::Get(GetTownIndex(t));
+		if (town != nullptr) line += ", " + Sanitize(GetString(town->name));
+	} else if (IsTileType(t, MP_STATION)) {
+		const Station *st = Station::Get(GetStationIndex(t));
+		if (st != nullptr) line += ", " + Sanitize(GetString(st->name));
+	} else if (IsTileType(t, MP_INDUSTRY)) {
+		const Industry *ind = Industry::Get(GetIndustryIndex(t));
+		if (ind != nullptr) line += ", " + Sanitize(GetString(ind->name));
+	}
+
+	line += ", height " + std::to_string(TileHeight(t));
+	line += ", column " + std::to_string(TileX(t)) + " row " + std::to_string(TileY(t));
+	return line;
+}
+
+/** Enter or leave the map cursor. */
+static void A11yMapToggle()
+{
+	if (_a11y_map) {
+		_a11y_map = false;
+		Speak("map cursor off", A11Y_INTERRUPT);
+		return;
+	}
+	if (FindWindowById(WC_MAIN_WINDOW, 0) == nullptr) {
+		Speak("no map open", A11Y_INTERRUPT);
+		return;
+	}
+	_a11y_map = true;
+	_a11y_map_tile = TileXY(Map::MaxX() / 2, Map::MaxY() / 2);
+	ScrollMainWindowToTile(_a11y_map_tile);
+	Speak("map cursor. " + MapDescription(_a11y_map_tile), A11Y_INTERRUPT);
+}
+
+/** Move the map cursor one tile, scroll the view after it, and say what is there. */
+static void A11yMapMove(int dx, int dy)
+{
+	if (!_a11y_map) return;
+	if (!IsValidTile(_a11y_map_tile)) {
+		A11yMapToggle();
+		return;
+	}
+	int x = Clamp((int)TileX(_a11y_map_tile) + dx, 0, (int)Map::MaxX());
+	int y = Clamp((int)TileY(_a11y_map_tile) + dy, 0, (int)Map::MaxY());
+	_a11y_map_tile = TileXY((uint)x, (uint)y);
+	ScrollMainWindowToTile(_a11y_map_tile);
+	Speak(MapDescription(_a11y_map_tile), A11Y_INTERRUPT);
+}
+
+/* ---- lifecycle ---- */
+
 void A11yInit()
 {
-	_a11y_enabled = true;
+	_a11y_enabled = A11yPlatformGetSpeechEnabled();
 	_a11y_window = nullptr;
 	_a11y_focus = -1;
 	_a11y_last.clear();
+	_a11y_map = false;
+	_a11y_map_tile = INVALID_TILE;
+	A11yPlatformRegisterGestureCallback([](int code) { _a11y_pending_gesture.store(code); });
 }
 
 void A11yShutdown()
@@ -272,6 +375,72 @@ void A11yReadWindow()
 
 void A11yToggle()
 {
-	A11ySetEnabled(!_a11y_enabled);
-	if (_a11y_enabled) Speak("on", A11Y_INTERRUPT);
+	if (_a11y_enabled) {
+		/* Say it before going quiet, and let the engine finish the line. */
+		Speak("speech off", A11Y_INTERRUPT);
+		A11ySetEnabled(false);
+	} else {
+		A11ySetEnabled(true);
+		Speak("speech on", A11Y_INTERRUPT);
+	}
+}
+
+/**
+ * Turn one gesture from the input thread into speech and game input.
+ * @param code One of A11yGesture.
+ */
+void A11yHandleGesture(int code)
+{
+	switch (code) {
+		case A11Y_GESTURE_TAP:
+			if (_a11y_map) {
+				Speak(MapDescription(_a11y_map_tile), A11Y_INTERRUPT);
+			} else {
+				A11yRepeatItem();
+			}
+			break;
+
+		case A11Y_GESTURE_DOUBLE_TAP:
+			if (_a11y_map) {
+				ScrollMainWindowToTile(_a11y_map_tile, true);
+				Speak("centred", A11Y_INTERRUPT);
+			} else {
+				A11yActivateItem();
+			}
+			break;
+
+		case A11Y_GESTURE_TWO_FINGER_TAP:
+			A11yMapToggle();
+			break;
+
+		case A11Y_GESTURE_THREE_FINGER_TAP:
+			A11yToggle();
+			break;
+
+		case A11Y_GESTURE_SWIPE_LEFT:
+			if (_a11y_map) A11yMapMove(-1, 0); else A11yPrevItem();
+			break;
+
+		case A11Y_GESTURE_SWIPE_RIGHT:
+			if (_a11y_map) A11yMapMove(1, 0); else A11yNextItem();
+			break;
+
+		case A11Y_GESTURE_SWIPE_UP:
+			if (_a11y_map) A11yMapMove(0, -1); else A11yReadWindow();
+			break;
+
+		case A11Y_GESTURE_SWIPE_DOWN:
+			if (_a11y_map) A11yMapMove(0, 1); else A11yRepeatItem();
+			break;
+
+		default:
+			break;
+	}
+}
+
+/** Run once per frame on the game thread: handle a gesture the input thread queued. */
+void A11yTick()
+{
+	int code = _a11y_pending_gesture.exchange(0);
+	if (code != 0) A11yHandleGesture(code);
 }

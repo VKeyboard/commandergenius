@@ -5,7 +5,7 @@
  * See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with OpenTTD. If not, see <http://www.gnu.org/licenses/>.
  */
 
-/** @file a11y_tts.h Speech output, platform side. */
+/** @file a11y_tts.h Speech output and gesture input, platform side. */
 
 #ifndef A11Y_TTS_H
 #define A11Y_TTS_H
@@ -15,5 +15,17 @@
 void A11yPlatformSpeak(const std::string &text, bool interrupt);
 void A11yPlatformStop();
 void A11yPlatformSetEnabled(bool enabled);
+
+/**
+ * The speech setting the player left behind last time, as stored by the app shell.
+ * @return True when speech is wanted; true as well when the shell cannot tell us.
+ */
+bool A11yPlatformGetSpeechEnabled();
+
+/**
+ * Ask the platform input layer to deliver gestures to @a callback.
+ * The callback runs on the platform input thread, so it may only queue the gesture.
+ */
+void A11yPlatformRegisterGestureCallback(void (*callback)(int code));
 
 #endif /* A11Y_TTS_H */
