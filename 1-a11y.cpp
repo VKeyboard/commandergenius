@@ -182,14 +182,14 @@ static std::string MapDescription(TileIndex t)
 	std::string line = TileKindName(t);
 
 	if (IsTileType(t, MP_HOUSE)) {
-		const Town *town = Town::Get(GetTownIndex(t));
-		if (town != nullptr) line += ", " + Sanitize(GetString(town->name));
+		const Town *town = Town::GetByTile(t);
+		if (town != nullptr) line += ", " + Sanitize(town->GetCachedName());
 	} else if (IsTileType(t, MP_STATION)) {
 		const Station *st = Station::Get(GetStationIndex(t));
-		if (st != nullptr) line += ", " + Sanitize(GetString(st->name));
+		if (st != nullptr) line += ", " + Sanitize(st->GetCachedName());
 	} else if (IsTileType(t, MP_INDUSTRY)) {
-		const Industry *ind = Industry::Get(GetIndustryIndex(t));
-		if (ind != nullptr) line += ", " + Sanitize(GetString(ind->name));
+		const Industry *ind = Industry::GetByTile(t);
+		if (ind != nullptr) line += ", " + Sanitize(ind->GetCachedName());
 	}
 
 	line += ", height " + std::to_string(TileHeight(t));
