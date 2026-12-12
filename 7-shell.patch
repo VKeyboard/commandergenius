@@ -237,7 +237,7 @@ index f0a437b..1a73bcf 100644
  	public static native void nativeHardwareMouseDetected( int detected );
  	public static native void nativeMouseButtonsPressed( int buttonId, int pressedState );
 diff --git a/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c b/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c
-index 002d0d9..c73e99d 100644
+index 002d0d9..29e6d36 100644
 --- a/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c
 +++ b/project/jni/sdl-1.2/src/video/android/SDL_androidvideo.c
 @@ -92,6 +92,10 @@ static jmethodID JavaRequestOpenExternalApp = NULL;
@@ -251,7 +251,7 @@ index 002d0d9..c73e99d 100644
  static jmethodID JavaSetCapturedMousePosition = NULL;
  static int glContextLost = 0;
  static int showScreenKeyboardDeferred = 0;
-@@ -399,11 +403,55 @@ JAVA_EXPORT_NAME(DemoRenderer_nativeInitJavaCallbacks) ( JNIEnv*  env, jobject t
+@@ -399,11 +403,56 @@ JAVA_EXPORT_NAME(DemoRenderer_nativeInitJavaCallbacks) ( JNIEnv*  env, jobject t
  	JavaRequestRestartMyself = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "restartMyself", "(Ljava/lang/String;)V");
  	JavaRequestSetConfigOption = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "setConfigOptionFromSDL", "(II)V");
  	JavaSetSystemMousePointerVisible = (*JavaEnv)->GetMethodID(JavaEnv, JavaRendererClass, "setSystemMousePointerVisible", "(I)V");
@@ -299,6 +299,7 @@ index 002d0d9..c73e99d 100644
 +	A11yGestureCallback = callback;
 +}
 +
++JNIEXPORT void JNICALL
 +JAVA_EXPORT_NAME(DemoGLSurfaceView_nativeA11yGesture) ( JNIEnv*  env, jclass thiz, jint code )
 +{
 +	if (A11yGestureCallback != NULL) A11yGestureCallback((int)code);
