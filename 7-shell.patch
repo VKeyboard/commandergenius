@@ -1,5 +1,5 @@
 diff --git a/project/java/Video.java b/project/java/Video.java
-index f0a437b..1a73bcf 100644
+index f0a437b..721857e 100644
 --- a/project/java/Video.java
 +++ b/project/java/Video.java
 @@ -609,6 +609,7 @@ class DemoRenderer extends GLSurfaceView_SDL.Renderer
@@ -109,7 +109,7 @@ index f0a437b..1a73bcf 100644
  	public int swapBuffers() // Called from native code
  	{
  		if( ! super.SwapBuffers() && Globals.NonBlockingSwapBuffers )
-@@ -999,6 +1092,110 @@ class DemoRenderer extends GLSurfaceView_SDL.Renderer
+@@ -999,6 +1092,111 @@ class DemoRenderer extends GLSurfaceView_SDL.Renderer
  	int mOrientationFrameHackyCounter = 0;
  }
  
@@ -138,8 +138,9 @@ index f0a437b..1a73bcf 100644
 +	private final Runnable tapPending = new Runnable() { public void run() { DemoGLSurfaceView.nativeA11yGesture(1); } };
 +
 +	/**
-+	 * Feed one touch event in.
-+	 * @return true when the narrator took the whole gesture, so the game must not see it.
++	 * Feed one touch event in. The game always sees the touch as well: a narrator that
++	 * swallows input makes the whole app look dead when anything in it is wrong.
++	 * @return true when this gesture belongs to the narrator.
 +	 */
 +	public boolean onTouchEvent(final MotionEvent event)
 +	{
@@ -220,15 +221,15 @@ index f0a437b..1a73bcf 100644
  class DemoGLSurfaceView extends GLSurfaceView_SDL {
  
  	public DemoGLSurfaceView(MainActivity context) {
-@@ -1118,6 +1315,7 @@ class DemoGLSurfaceView extends GLSurfaceView_SDL {
+@@ -1118,6 +1316,7 @@ class DemoGLSurfaceView extends GLSurfaceView_SDL {
  			if (getX() != 0)
  				event.offsetLocation(-getX(), -getY());
  		}
-+		if (A11yGestures.instance.onTouchEvent(event)) return true;
++		A11yGestures.instance.onTouchEvent(event); // the narrator listens in, it never takes the touch away
  		DifferentTouchInput.touchInput.process(event);
  		return true;
  	};
-@@ -1299,6 +1497,7 @@ class DemoGLSurfaceView extends GLSurfaceView_SDL {
+@@ -1299,6 +1498,7 @@ class DemoGLSurfaceView extends GLSurfaceView_SDL {
  	MainActivity mParent;
  
  	public static native void nativeMotionEvent( int x, int y, int action, int pointerId, int pressure, int radius );

@@ -26,6 +26,7 @@
 #include "../station_base.h"
 #include "../industry_map.h"
 #include "../industry.h"
+#include "../settings_type.h"
 
 #include <atomic>
 #include <vector>
@@ -155,18 +156,18 @@ static void Speak(const std::string &text, A11yPriority prio)
 static const char *TileKindName(TileIndex t)
 {
 	switch (GetTileType(t)) {
-		case MP_CLEAR:       return "clear ground";
-		case MP_RAILWAY:     return "railway";
-		case MP_ROAD:        return "road";
-		case MP_HOUSE:       return "town building";
-		case MP_TREES:       return "trees";
-		case MP_STATION:     return "station";
-		case MP_WATER:       return "water";
-		case MP_VOID:        return "map edge";
-		case MP_INDUSTRY:    return "industry";
-		case MP_TUNNELBRIDGE: return "tunnel or bridge";
-		case MP_OBJECT:      return "object";
-		default:             return "ground";
+		case MP_CLEAR:       return "\xd8\xa3\xd8\xb1\xd8\xb6 \xd9\x81\xd8\xa7\xd8\xb6\xd9\x8a\xd8\xa9";      /* أرض فاضية */
+		case MP_RAILWAY:     return "\xd8\xb3\xd9\x83\xd8\xa9 \xd8\xad\xd8\xaf\xd9\x8a\xd8\xaf";      /* سكة حديد */
+		case MP_ROAD:        return "\xd8\xb7\xd8\xb1\xd9\x8a\xd9\x82";                                  /* طريق */
+		case MP_HOUSE:       return "\xd9\x85\xd8\xa8\xd8\xa7\xd9\x86\xd9\x8a \xd8\xa8\xd9\x84\xd8\xaf\xd8\xa9"; /* مباني بلدة */
+		case MP_TREES:       return "\xd8\xb4\xd8\xac\xd8\xb1";                                          /* شجر */
+		case MP_STATION:     return "\xd9\x85\xd8\xad\xd8\xb7\xd8\xa9";                                /* محطة */
+		case MP_WATER:       return "\xd9\x85\xd9\x8a\xd8\xa7\xd9\x87";                                /* مياه */
+		case MP_VOID:        return "\xd8\xad\xd8\xaf \xd8\xa7\xd9\x84\xd8\xae\xd8\xb1\xd9\x8a\xd8\xb7\xd8\xa9"; /* حد الخريطة */
+		case MP_INDUSTRY:    return "\xd9\x85\xd8\xb5\xd9\x86\xd8\xb9";                                /* مصنع */
+		case MP_TUNNELBRIDGE: return "\xd9\x86\xd9\x81\xd9\x82 \xd8\xa3\xd9\x88 \xd9\x83\xd9\x88\xd8\xa8\xd8\xb1\xd9\x8a"; /* نفق أو كوبري */
+		case MP_OBJECT:      return "\xd8\xac\xd8\xb3\xd9\x85";                                          /* جسم */
+		default:             return "\xd8\xa3\xd8\xb1\xd8\xb6";                                          /* أرض */
 	}
 }
 
@@ -177,7 +178,7 @@ static const char *TileKindName(TileIndex t)
  */
 static std::string MapDescription(TileIndex t)
 {
-	if (!IsValidTile(t)) return "off the map";
+	if (!IsValidTile(t)) return "\xd8\xae\xd8\xa7\xd8\xb1\xd8\xac \xd8\xa7\xd9\x84\xd8\xae\xd8\xb1\xd9\x8a\xd8\xb7\xd8\xa9"; /* خارج الخريطة */
 
 	std::string line = TileKindName(t);
 
@@ -192,8 +193,8 @@ static std::string MapDescription(TileIndex t)
 		if (ind != nullptr) line += ", " + Sanitize(ind->GetCachedName());
 	}
 
-	line += ", height " + std::to_string(TileHeight(t));
-	line += ", column " + std::to_string(TileX(t)) + " row " + std::to_string(TileY(t));
+	line += ", \xd8\xa7\xd8\xb1\xd8\xaa\xd9\x81\xd8\xa7\xd8\xb9 " + std::to_string(TileHeight(t)); /* ارتفاع */
+	line += ", \xd8\xb9\xd9\x85\xd9\x88\xd8\xaf " + std::to_string(TileX(t)) + " \xd8\xb5\xd9\x81 " + std::to_string(TileY(t)); /* عمود .. صف .. */
 	return line;
 }
 
@@ -202,17 +203,17 @@ static void A11yMapToggle()
 {
 	if (_a11y_map) {
 		_a11y_map = false;
-		Speak("map cursor off", A11Y_INTERRUPT);
+		Speak("\xd8\xaa\xd9\x85 \xd8\xa5\xd9\x8a\xd9\x82\xd8\xa7\xd9\x81 \xd9\x85\xd8\xa4\xd8\xb4\xd8\xb1 \xd8\xa7\xd9\x84\xd8\xae\xd8\xb1\xd9\x8a\xd8\xb7\xd8\xa9", A11Y_INTERRUPT); /* تم إيقاف مؤشر الخريطة */
 		return;
 	}
 	if (FindWindowById(WC_MAIN_WINDOW, 0) == nullptr) {
-		Speak("no map open", A11Y_INTERRUPT);
+		Speak("\xd9\x84\xd8\xa7 \xd8\xaa\xd9\x88\xd8\xac\xd8\xaf \xd8\xae\xd8\xb1\xd9\x8a\xd8\xb7\xd8\xa9 \xd9\x85\xd9\x81\xd8\xaa\xd9\x88\xd8\xad\xd8\xa9", A11Y_INTERRUPT); /* لا توجد خريطة مفتوحة */
 		return;
 	}
 	_a11y_map = true;
 	_a11y_map_tile = TileXY(Map::MaxX() / 2, Map::MaxY() / 2);
 	ScrollMainWindowToTile(_a11y_map_tile);
-	Speak("map cursor. " + MapDescription(_a11y_map_tile), A11Y_INTERRUPT);
+	Speak("\xd9\x85\xd8\xa4\xd8\xb4\xd8\xb1 \xd8\xa7\xd9\x84\xd8\xae\xd8\xb1\xd9\x8a\xd8\xb7\xd8\xa9. " + MapDescription(_a11y_map_tile), A11Y_INTERRUPT); /* مؤشر الخريطة. */
 }
 
 /** Move the map cursor one tile, scroll the view after it, and say what is there. */
@@ -234,6 +235,9 @@ static void A11yMapMove(int dx, int dy)
 
 void A11yInit()
 {
+	/* No telemetry and no survey dialog: a blind player must never land in a wall of JSON. */
+	_settings_client.network.participate_survey = PS_NO;
+
 	_a11y_enabled = A11yPlatformGetSpeechEnabled();
 	_a11y_window = nullptr;
 	_a11y_focus = -1;
@@ -279,9 +283,12 @@ void A11yOnWindowOpened(Window *w)
 	if (!items.empty()) line += " — " + std::to_string(items.size());
 	Speak(line, A11Y_INTERRUPT);
 
-	/* Land the narrator on the first usable control so a swipe starts from the top. */
+	/* Land the narrator on the first usable control so a swipe starts from the top,
+	 * and say what it is, so the player knows where the window starts. */
 	if (!items.empty()) {
 		_a11y_focus = items.front();
+		const NWidgetCore *nw = w->GetWidget<NWidgetCore>(_a11y_focus);
+		if (nw != nullptr) Speak(WidgetText(nw), A11Y_QUEUE);
 	}
 }
 
@@ -366,22 +373,29 @@ void A11yRepeatItem()
 
 void A11yReadWindow()
 {
-	if (!WindowAlive(_a11y_window)) return;
+	if (!WindowAlive(_a11y_window) || !_a11y_enabled) return;
 	std::string title = WindowTitle(_a11y_window);
 	std::vector<WidgetID> items;
 	CollectItems(_a11y_window, items);
 	Speak(title + " — " + std::to_string(items.size()), A11Y_INTERRUPT);
+	/* Read the whole window out, one control after another, queued behind the title. */
+	for (WidgetID id : items) {
+		const NWidgetCore *nw = _a11y_window->GetWidget<NWidgetCore>(id);
+		if (nw == nullptr) continue;
+		std::string text = WidgetText(nw);
+		if (!text.empty()) A11yPlatformSpeak(text, false);
+	}
 }
 
 void A11yToggle()
 {
 	if (_a11y_enabled) {
 		/* Say it before going quiet, and let the engine finish the line. */
-		Speak("speech off", A11Y_INTERRUPT);
+		Speak("\xd8\xaa\xd9\x85 \xd8\xa5\xd9\x8a\xd9\x82\xd8\xa7\xd9\x81 \xd8\xa7\xd9\x84\xd9\x83\xd9\x84\xd8\xa7\xd9\x85", A11Y_INTERRUPT); /* تم إيقاف الكلام */
 		A11ySetEnabled(false);
 	} else {
 		A11ySetEnabled(true);
-		Speak("speech on", A11Y_INTERRUPT);
+		Speak("\xd8\xa7\xd9\x84\xd9\x83\xd9\x84\xd8\xa7\xd9\x85 \xd8\xb4\xd8\xba\xd8\xa7\xd9\x84", A11Y_INTERRUPT); /* الكلام شغال */
 	}
 }
 
@@ -403,7 +417,7 @@ void A11yHandleGesture(int code)
 		case A11Y_GESTURE_DOUBLE_TAP:
 			if (_a11y_map) {
 				ScrollMainWindowToTile(_a11y_map_tile, true);
-				Speak("centred", A11Y_INTERRUPT);
+				Speak("\xd8\xaa\xd9\x85 \xd8\xaa\xd9\x88\xd8\xb3\xd9\x8a\xd8\xb7 \xd8\xa7\xd9\x84\xd8\xae\xd8\xb1\xd9\x8a\xd8\xb7\xd8\xa9", A11Y_INTERRUPT); /* تم توسيط الخريطة */
 			} else {
 				A11yActivateItem();
 			}

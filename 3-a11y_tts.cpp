@@ -11,38 +11,20 @@
 #include "a11y_tts.h"
 
 #ifdef __ANDROID__
-#	include <dlfcn.h>
 #	include <android/log.h>
 #endif
 
-/** Signature of the speech entry point provided by the Android app shell. */
-typedef void (*A11ySpeakProc)(const char *text, int interrupt);
-/** Signature of the setting accessors and the gesture registration the shell provides. */
-typedef int (*A11yGetEnabledProc)(void);
-typedef void (*A11ySetEnabledProc)(int enabled);
-typedef void (*A11ySetGestureProc)(void (*callback)(int code));
-
-static A11ySpeakProc _a11y_speak_proc = nullptr;
-static A11yGetEnabledProc _a11y_get_enabled_proc = nullptr;
-static A11ySetEnabledProc _a11y_set_enabled_proc = nullptr;
-static A11ySetGestureProc _a11y_set_gesture_proc = nullptr;
-static bool _a11y_speak_resolved = false;
-
-/**
- * Find the shell entry points once. They live in the app's native shell (libSDL),
- * which is loaded before the game library, so a symbol lookup at first use is enough
- * and the game still runs, silently and without gestures, when the shell is not patched.
+/*
+ * The app shell lives in libSDL, which the game library is linked against, so these are
+ * ordinary weak references: the linker resolves them when the app starts and they stay
+ * null when the shell is not patched. A dlsym() lookup does not work here, because Java's
+ * System.loadLibrary does not put the shell's symbols into the global namespace.
  */
-static void ResolvePlatformProcs()
-{
-	if (_a11y_speak_resolved) return;
-	_a11y_speak_resolved = true;
-#ifdef __ANDROID__
-	_a11y_speak_proc = (A11ySpeakProc)dlsym(RTLD_DEFAULT, "SDL_ANDROID_SpeakText");
-	_a11y_get_enabled_proc = (A11yGetEnabledProc)dlsym(RTLD_DEFAULT, "SDL_ANDROID_A11yGetEnabled");
-	_a11y_set_enabled_proc = (A11ySetEnabledProc)dlsym(RTLD_DEFAULT, "SDL_ANDROID_A11ySetEnabled");
-	_a11y_set_gesture_proc = (A11ySetGestureProc)dlsym(RTLD_DEFAULT, "SDL_ANDROID_SetA11yGestureCallback");
-#endif
+extern "C" {
+void SDL_ANDROID_SpeakText(const char *text, int interrupt) __attribute__((weak));
+int SDL_ANDROID_A11yGetEnabled(void) __attribute__((weak));
+void SDL_ANDROID_A11ySetEnabled(int enabled) __attribute__((weak));
+void SDL_ANDROID_SetA11yGestureCallback(void (*callback)(int code)) __attribute__((weak));
 }
 
 /**
@@ -52,42 +34,38 @@ static void ResolvePlatformProcs()
  */
 void A11yPlatformSpeak(const std::string &text, bool interrupt)
 {
-	ResolvePlatformProcs();
 #ifdef __ANDROID__
 	__android_log_print(ANDROID_LOG_INFO, "OpenTTD-a11y", "%s%s", interrupt ? "[!] " : "", text.c_str());
 #endif
-	if (_a11y_speak_proc != nullptr) {
-		_a11y_speak_proc(text.c_str(), interrupt ? 1 : 0);
+	if (SDL_ANDROID_SpeakText != nullptr) {
+		SDL_ANDROID_SpeakText(text.c_str(), interrupt ? 1 : 0);
 	}
 }
 
 /** Stop speaking immediately. */
 void A11yPlatformStop()
 {
-	ResolvePlatformProcs();
-	if (_a11y_speak_proc != nullptr) {
-		_a11y_speak_proc("", 1);
+	if (SDL_ANDROID_SpeakText != nullptr) {
+		SDL_ANDROID_SpeakText("", 1);
 	}
 }
 
 /** Remember the player's speech setting in the app shell, so the next launch keeps it. */
 void A11yPlatformSetEnabled(bool enabled)
 {
-	ResolvePlatformProcs();
 #ifdef __ANDROID__
 	__android_log_print(ANDROID_LOG_INFO, "OpenTTD-a11y", "enabled=%d", enabled ? 1 : 0);
 #endif
-	if (_a11y_set_enabled_proc != nullptr) {
-		_a11y_set_enabled_proc(enabled ? 1 : 0);
+	if (SDL_ANDROID_A11ySetEnabled != nullptr) {
+		SDL_ANDROID_A11ySetEnabled(enabled ? 1 : 0);
 	}
 }
 
 /** The speech setting stored by the app shell, or true when there is none. */
 bool A11yPlatformGetSpeechEnabled()
 {
-	ResolvePlatformProcs();
-	if (_a11y_get_enabled_proc != nullptr) {
-		return _a11y_get_enabled_proc() != 0;
+	if (SDL_ANDROID_A11yGetEnabled != nullptr) {
+		return SDL_ANDROID_A11yGetEnabled() != 0;
 	}
 	return true;
 }
@@ -95,8 +73,7 @@ bool A11yPlatformGetSpeechEnabled()
 /** Ask the shell to send us gestures; it calls back on its input thread. */
 void A11yPlatformRegisterGestureCallback(void (*callback)(int code))
 {
-	ResolvePlatformProcs();
-	if (_a11y_set_gesture_proc != nullptr) {
-		_a11y_set_gesture_proc(callback);
+	if (SDL_ANDROID_SetA11yGestureCallback != nullptr) {
+		SDL_ANDROID_SetA11yGestureCallback(callback);
 	}
 }
